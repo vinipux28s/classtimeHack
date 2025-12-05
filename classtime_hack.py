@@ -3,8 +3,13 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support.wait import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 import sys
+import time
+
+from time_modal_selector import get_time_modal_selector
 
 from actions import *
+
+time_limited_modal_selector = "div[data-testid='time-limited-start-session-modal']"
 
 
 def parse_args() -> dict:
@@ -44,6 +49,91 @@ def get_browser_options() -> webdriver.ChromeOptions :
     options.add_argument("--log-level=3")
 
     return options
+
+
+def hide_time_limited_modal(driver, timeout: int = 5):
+    """Attempt to hide the time-limited start-session modal if present.
+
+    Uses JavaScript to set `display: none` and stores previous display value
+    in a data attribute so it can be restored later.
+    """
+    # JS returns true when it found and hid the element, false otherwise
+
+    """global time_limited_modal_selector
+    if time_limited_modal_selector is None:
+        time_limited_modal_selector = get_time_modal_selector(driver)"""
+
+    """script = (
+        f"const el = document.querySelector('{time_limited_modal_selector}');"
+        "if (!el) return false; el.dataset._display_backup = el.style.display || ''; el.style.display = 'none'; return true;"
+    )"""
+
+    try:
+        WebDriverWait(driver, 10).until(
+            EC.presence_of_element_located((By.CSS_SELECTOR, time_limited_modal_selector))
+        )
+
+    except Exception as e:
+        print(e)
+        return "ERROR: Ensure link is correct."
+    
+    ### get inputfield and pass the name (broad selector targets the parent div)
+    time_limited_modal = driver.find_element(By.CSS_SELECTOR, time_limited_modal_selector)
+    # Backup current display of the modal's parent and hide the parent element
+    driver.execute_script(
+        "const p = arguments[0].parentElement; if (p) { p.dataset._display_backup = p.style.display || ''; p.style.display = 'none'; }",
+        time_limited_modal,
+    )
+    #print("Hid time-limited modal: ", time_limited_modal)
+
+    """end = time.time() + timeout
+    while time.time() < end:
+        try:
+            result = driver.execute_script(script)
+            if result:
+                return
+        except Exception:
+            # ignore transient driver/script errors and retry until timeout
+            pass
+
+        time.sleep(0.2)
+    # If we exit loop without hiding, attempt one last time (best-effort)
+    try:
+        driver.execute_script(script)
+    except Exception:
+        pass"""
+
+
+def show_time_limited_modal(driver):
+    """Restore the time-limited modal's display value if we hid it earlier."""
+    """global time_limited_modal_selector
+    if time_limited_modal_selector is None:
+        time_limited_modal_selector = get_time_modal_selector(driver)"""
+    """script = (
+        f"const el = document.querySelector('{time_limited_modal_selector}');"
+        "if (el) { el.style.display = el.dataset._display_backup || ''; delete el.dataset._display_backup; }"
+    )
+    try:
+        driver.execute_script(script)
+    except Exception:
+        pass"""
+    try:
+        WebDriverWait(driver, 10).until(
+            EC.presence_of_element_located((By.CSS_SELECTOR, time_limited_modal_selector))
+        )
+
+    except Exception as e:
+        print(e)
+        return "ERROR: Ensure link is correct."
+    
+    ### get inputfield and pass the name (broad selector targets the parent div)
+    time_limited_modal = driver.find_element(By.CSS_SELECTOR, time_limited_modal_selector)
+    # Restore the parent element's previous display value (or empty) and remove backup
+    driver.execute_script(
+        "const p = arguments[0].parentElement; if (p) { p.style.display = p.dataset._display_backup || ''; delete p.dataset._display_backup; }",
+        time_limited_modal,
+    )
+    #print("Restored time-limited modal: ", time_limited_modal)
 
 
 def get_questions(url):
@@ -88,6 +178,11 @@ def get_questions(url):
     count = 0
     result = ""
     image_count = 0
+
+    try:
+        hide_time_limited_modal(driver)
+    except Exception:
+        pass
 
 
     while True:
@@ -143,6 +238,12 @@ def get_questions(url):
             images_folder = "images"
 
         result += f"\nImages saved: {image_count} to folder: {images_folder}\n"
+
+    # restore modal visibility (we hid it at start)
+    try:
+        show_time_limited_modal(driver)
+    except Exception:
+        pass
 
     return result
 
