@@ -183,18 +183,17 @@ def get_additional_info(driver:webdriver.Chrome) -> tuple[str, bool]:
     result = ''
 
     try:
-
-        style = """outline: none; user-select: text; white-space: pre-wrap; overflow-wrap: break-word;"""
         WebDriverWait(driver, 1).until(
-            EC.presence_of_element_located((By.CSS_SELECTOR, f'div[class="_8ae271eec1188b7ee372cb8b781a3c19"] div[spellcheck="false"][contenteditable="false"][style="{style}"] span[data-text="true"]'))
+            EC.presence_of_element_located((By.CSS_SELECTOR, f'span[data-text="true"]'))
         )
 
-        data_fields = driver.find_elements(By.CSS_SELECTOR, f'div[class="_8ae271eec1188b7ee372cb8b781a3c19"] div[spellcheck="false"][contenteditable="false"][style="{style}"] span[data-text="true"]')
+        data_fields = driver.find_elements(By.CSS_SELECTOR, f'span[data-text="true"]')
 
 
         #additional_info = additional_info_div.find_element(By.CSS_SELECTOR, 'span[data-text="true"]')
                                         # additionla info is always first
-        result += f'  Additional info: {data_fields[0].get_attribute("innerHTML")}\n'
+        for i in range(len(data_fields)):
+            result += f'  Additional info {i+1}: {data_fields[i].get_attribute("innerHTML")}\n'
         
 
     except:

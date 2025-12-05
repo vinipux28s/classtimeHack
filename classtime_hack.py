@@ -137,8 +137,7 @@ def show_time_limited_modal(driver):
 
 
 def get_questions(url):
-
-
+    name = input("Enter the name, with which you will be taking test(it won't start the test, but teacher will see, that you joined): ")
     driver = webdriver.Chrome(options=get_browser_options())
     driver.get(url)
     
@@ -155,7 +154,7 @@ def get_questions(url):
     
     ### get inputfield and pass the name (broad selector targets the parent div)
     name_field = driver.find_element(By.CSS_SELECTOR, 'div[data-testid="student-name-input"] input')
-    name_field.send_keys(input("Enter the name, with which you will be taking test(it won't start the test, but teacher will see, that you joined): ")) # for less suspicion
+    name_field.send_keys(name) # for less suspicion
 
     print("\n\nFetching questions, it may take a while \n\n")
 
