@@ -7,8 +7,7 @@ import os, sys
 from pathlib import Path
 from tabulate import tabulate
 from bs4 import BeautifulSoup as bs
-
-
+import shutil
 
 
 
@@ -94,17 +93,45 @@ def fetch_image(driver:webdriver.Chrome, count) -> None:
         image = driver.find_element(By.CSS_SELECTOR, 'img[src*="https://images.classtime.com/gopollock/image/upload/"]')
 
 
-        path = Path(os.path.join(get_executable_path(), f"../images/{count}.png")).resolve()
-        path.parent.mkdir(exist_ok=True, parents=True) # creates directory and file, if there isn't one
 
+        # build images directory relative to the script/executable
+        images_dir = Path(get_executable_path()).parent / "images"
+        images_dir = images_dir.resolve()
+        images_dir.mkdir(exist_ok=True, parents=True)
 
-        if not image.screenshot(str(path)):
+        path = images_dir / f"{count}.png"
+
+        saved = image.screenshot(str(path))
+        if not saved:
             print(f"Error: Failed to save image of question #{count}")
+            return None
 
-
-
+        return str(path)
     except:
-        pass
+        return None
+
+
+def get_images_dir() -> Path:
+    """Return the images directory Path (resolved)."""
+    images_dir = Path(get_executable_path()).parent / "images"
+    return images_dir.resolve()
+
+
+def clear_images_dir() -> None:
+    """Delete all files in the images directory. Creates directory if missing."""
+    images_dir = get_images_dir()
+    if images_dir.exists() and images_dir.is_dir():
+        for item in images_dir.iterdir():
+            try:
+                if item.is_file() or item.is_symlink():
+                    item.unlink()
+                elif item.is_dir():
+                    shutil.rmtree(item)
+            except Exception:
+                # ignore failures to remove specific items
+                pass
+    else:
+        images_dir.mkdir(parents=True, exist_ok=True)
 
 
 

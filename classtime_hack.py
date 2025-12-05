@@ -40,7 +40,7 @@ ARGS = parse_args()
 
 def get_browser_options() -> webdriver.ChromeOptions :
     options = webdriver.ChromeOptions()
-    options.add_argument("--headless")
+    # options.add_argument("--headless")
     options.add_argument("--log-level=3")
 
     return options
@@ -53,19 +53,19 @@ def get_questions(url):
     driver.get(url)
     
 
-    ### see if inputfield for name is on the page
+    ### see if inputfield for name is on the page (broad selector)
     try:
         WebDriverWait(driver, 10).until(
-            EC.presence_of_element_located((By.CSS_SELECTOR, 'input[id*="text-input-"]'))
+            EC.presence_of_element_located((By.CSS_SELECTOR, 'div[data-testid="student-name-input"] input'))
         )
 
     except Exception as e:
         print(e)
         return "ERROR: Ensure link is correct."
     
-    ### get inputfield and pass the name
-    name_field = driver.find_element(By.CSS_SELECTOR, 'input[id*="text-input-"]')
-    name_field.send_keys( input("Enter the name, with which you will be taking test(it won't start the test, but teacher will see, that you joined): ") ) # for less suspicion
+    ### get inputfield and pass the name (broad selector targets the parent div)
+    name_field = driver.find_element(By.CSS_SELECTOR, 'div[data-testid="student-name-input"] input')
+    name_field.send_keys(input("Enter the name, with which you will be taking test(it won't start the test, but teacher will see, that you joined): ")) # for less suspicion
 
     print("\n\nFetching questions, it may take a while \n\n")
 
@@ -87,6 +87,7 @@ def get_questions(url):
     ############################ FETCHING DATA ##############################
     count = 0
     result = ""
+    image_count = 0
 
 
     while True:
@@ -119,7 +120,11 @@ def get_questions(url):
 
         ### fetch image if user requests
         if ARGS["images"]:
-            fetch_image(driver, count)
+            saved = fetch_image(driver, count)
+            if saved:
+                image_count += 1
+                # notify user in the question section about saved photo
+                result += f"  [Image saved: {saved}]\n"
 
 
         result += "\n\n------------------------------------------\n\n"
@@ -130,6 +135,15 @@ def get_questions(url):
         if not go_to_next_question(driver): break
 
 
+    # summary about saved images
+    if ARGS["images"]:
+        try:
+            images_folder = get_images_dir()
+        except Exception:
+            images_folder = "images"
+
+        result += f"\nImages saved: {image_count} to folder: {images_folder}\n"
+
     return result
 
 
@@ -138,6 +152,11 @@ def main():
 
         if ARGS == None:
             return None # exit
+        # clear images folder on every program start
+        try:
+            clear_images_dir()
+        except Exception:
+            pass
         if ARGS["path"] == "":
             ARGS["path"] = input("Provide a link to 'Classtime' test: ")
             
@@ -149,3 +168,6 @@ def main():
 
 if __name__ == "__main__":
     main()
+    print("Now complete the task manually in browser. Have a nice day!")
+    while(input("Press 'q' to quit: ") != 'q'):
+        pass
