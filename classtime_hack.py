@@ -15,18 +15,18 @@ time_limited_modal_selector = "div[data-testid='time-limited-start-session-modal
 def parse_args() -> dict:
     result = {
         "path": "",
-        "images": False,
+        "images": True,
     }
 
     for arg in sys.argv[1:]:
-        if arg == "--images": result["images"] = True
+        if arg == "--no-images": result["images"] = False
         elif arg == "--help": 
             instr = """
                 --help - get instructions
-                --images - save images from test
+                --no-images - flag to not save images from test
                 
                 Usage examples:
-                1. classtime_hack --images <url>
+                1. classtime_hack --no-images <url>
                 2. classtime_hack
                 3. classtime_hack <url>
 
@@ -57,16 +57,6 @@ def hide_time_limited_modal(driver, timeout: int = 5):
     Uses JavaScript to set `display: none` and stores previous display value
     in a data attribute so it can be restored later.
     """
-    # JS returns true when it found and hid the element, false otherwise
-
-    """global time_limited_modal_selector
-    if time_limited_modal_selector is None:
-        time_limited_modal_selector = get_time_modal_selector(driver)"""
-
-    """script = (
-        f"const el = document.querySelector('{time_limited_modal_selector}');"
-        "if (!el) return false; el.dataset._display_backup = el.style.display || ''; el.style.display = 'none'; return true;"
-    )"""
 
     try:
         WebDriverWait(driver, 10).until(
@@ -84,39 +74,9 @@ def hide_time_limited_modal(driver, timeout: int = 5):
         "const p = arguments[0].parentElement; if (p) { p.dataset._display_backup = p.style.display || ''; p.style.display = 'none'; }",
         time_limited_modal,
     )
-    #print("Hid time-limited modal: ", time_limited_modal)
-
-    """end = time.time() + timeout
-    while time.time() < end:
-        try:
-            result = driver.execute_script(script)
-            if result:
-                return
-        except Exception:
-            # ignore transient driver/script errors and retry until timeout
-            pass
-
-        time.sleep(0.2)
-    # If we exit loop without hiding, attempt one last time (best-effort)
-    try:
-        driver.execute_script(script)
-    except Exception:
-        pass"""
 
 
 def show_time_limited_modal(driver):
-    """Restore the time-limited modal's display value if we hid it earlier."""
-    """global time_limited_modal_selector
-    if time_limited_modal_selector is None:
-        time_limited_modal_selector = get_time_modal_selector(driver)"""
-    """script = (
-        f"const el = document.querySelector('{time_limited_modal_selector}');"
-        "if (el) { el.style.display = el.dataset._display_backup || ''; delete el.dataset._display_backup; }"
-    )
-    try:
-        driver.execute_script(script)
-    except Exception:
-        pass"""
     try:
         WebDriverWait(driver, 10).until(
             EC.presence_of_element_located((By.CSS_SELECTOR, time_limited_modal_selector))
