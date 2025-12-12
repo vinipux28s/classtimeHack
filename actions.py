@@ -6,8 +6,7 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.common.exceptions import TimeoutException, NoSuchElementException, WebDriverException
 import logging
 
-# Basic logging configuration for actions module; main script can reconfigure if needed
-logging.basicConfig(format='%(levelname)s: %(message)s', level=logging.INFO)
+# actions.py will use logging set by main script; don't set basicConfig here
 import os, sys
 from pathlib import Path
 from tabulate import tabulate

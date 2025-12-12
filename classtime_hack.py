@@ -11,7 +11,7 @@ from actions import *
 
 time_limited_modal_selector = "div[data-testid='time-limited-start-session-modal']"
 
-# Configure basic logging
+# Basic logging; will be updated after parsing CLI flags
 logging.basicConfig(format='%(levelname)s: %(message)s', level=logging.INFO)
 
 
@@ -19,14 +19,17 @@ def parse_args() -> dict:
     result = {
         "path": "",
         "images": True,
+        "verbose": False,
     }
 
     for arg in sys.argv[1:]:
         if arg == "--no-images": result["images"] = False
+        elif arg == "--verbose": result["verbose"] = True
         elif arg == "--help": 
             instr = """
                 --help - get instructions
                 --no-images - flag to not save images from test
+                --verbose - enable debug logging output
                 
                 Usage examples:
                 1. classtime_hack --no-images <url>
@@ -42,6 +45,13 @@ def parse_args() -> dict:
             
 
 ARGS = parse_args()
+
+# Configure basic logging after parse_args so --verbose takes effect
+if ARGS is not None and ARGS.get('verbose'):
+    logging.getLogger().setLevel(logging.DEBUG)
+    logging.debug('Verbose logging enabled')
+else:
+    logging.getLogger().setLevel(logging.INFO)
 
 
 
