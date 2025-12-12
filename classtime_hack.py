@@ -8,6 +8,8 @@ import sys
 import time
 
 from actions import *
+from pathlib import Path
+import os
 
 time_limited_modal_selector = "div[data-testid='time-limited-start-session-modal']"
 
@@ -21,30 +23,77 @@ def parse_args() -> dict:
         "images": True,
         "verbose": False,
         "stream": True,
+        "out": None,
+        "out_mode": "overwrite",
+        "fsync": False,
     }
-
-    for arg in sys.argv[1:]:
-        if arg == "--no-images": result["images"] = False
-        elif arg == "--no-stream": result["stream"] = False
-        elif arg == "--stream": result["stream"] = True
-        elif arg == "--verbose": result["verbose"] = True
-        elif arg == "--help": 
+    # iterate with index so we can support flags that take values like --out <file>
+    i = 1
+    while i < len(sys.argv):
+        arg = sys.argv[i]
+        if arg == "--no-images":
+            result["images"] = False
+            i += 1
+        elif arg == "--no-stream":
+            result["stream"] = False
+            i += 1
+        elif arg == "--stream":
+            result["stream"] = True
+            i += 1
+        elif arg == "--verbose" or arg == "-v":
+            result["verbose"] = True
+            i += 1
+        elif arg == "--out" or arg == "-o":
+            # support both "--out <file>" and "--out=<file>"
+            if (i + 1) < len(sys.argv):
+                result["out"] = sys.argv[i + 1]
+                i += 2
+            else:
+                # no file specified after --out
+                result["out"] = None
+                i += 1
+        elif arg.startswith("--out="):
+            result["out"] = arg.split("=", 1)[1]
+            i += 1
+        elif arg == "--out-mode" or arg.startswith("--out-mode="):
+            # support: --out-mode append|overwrite or --out-mode=append
+            if arg.startswith("--out-mode="):
+                mode = arg.split("=", 1)[1]
+                result["out_mode"] = mode
+                i += 1
+            else:
+                if (i + 1) < len(sys.argv):
+                    result["out_mode"] = sys.argv[i + 1]
+                    i += 2
+                else:
+                    i += 1
+        elif arg == "--fsync":
+            result["fsync"] = True
+            i += 1
+        elif arg == "--help":
             instr = """
-                --help - get instructions
-                --no-images - flag to not save images from test
-                --verbose - enable debug logging output
-                --stream - enable streaming output (print each question as it's fetched)
-                --no-stream - disable streaming output, return aggregated result at the end
-                
-                Usage examples:
-                1. classtime_hack --no-images <url>
-                2. classtime_hack
-                3. classtime_hack <url>
+--help - get instructions
+--no-images - flag to not save images from test
+--verbose - enable debug logging output
+--stream - enable streaming output (print each question as it's fetched)
+--no-stream - disable streaming output, return aggregated result at the end
+--out <file> or --out=<file> or -o <file> - write aggregated results to a file (useful with --no-stream)
+--out-mode <append|overwrite> - whether to append or overwrite the output file (default overwrite)
+--fsync - call os.fsync() after every write for durability (slower)
+
+Usage examples:
+1. classtime_hack --no-images <url>
+2. classtime_hack
+3. classtime_hack <url>
 
             """
             print(instr)
             return None
-        else: result["path"] = arg
+        else:
+            # anything else we treat as the path (url)
+            if not result["path"]:
+                result["path"] = arg
+            i += 1
 
     return result
             
@@ -57,6 +106,8 @@ if ARGS is not None and ARGS.get('verbose'):
     logging.debug('Verbose logging enabled')
 else:
     logging.getLogger().setLevel(logging.INFO)
+
+# If stream is enabled but out is provided, we still support writing out; no warning required
 
 
 
@@ -120,6 +171,24 @@ def show_time_limited_modal(driver):
 
 def get_questions(url):
     name = input("Enter the name, with which you will be taking test(it won't start the test, but teacher will see, that you joined): ")
+    # prepare optional output file for streaming writes
+    out_handle = None
+    wrote_chunks = False
+    out_path = ARGS.get("out") if ARGS else None
+    out_mode = ARGS.get("out_mode") if ARGS else "overwrite"
+    do_fsync = ARGS.get("fsync") if ARGS else False
+    if out_path:
+        try:
+            p = Path(out_path).resolve()
+            if p.parent and not p.parent.exists():
+                p.parent.mkdir(parents=True, exist_ok=True)
+            open_mode = "a" if out_mode == "append" else "w"
+            out_handle = open(p, open_mode, encoding="utf-8")
+            logging.debug(f"Opened output file: {p} (mode={open_mode})")
+        except Exception as e:
+            logging.error(f"Failed to open output file '{out_path}' for writing: {e}")
+            out_handle = None
+
     try:
         driver = webdriver.Chrome(options=get_browser_options())
     except WebDriverException as e:
@@ -226,10 +295,27 @@ def get_questions(url):
 
             question_chunk += "\n\n------------------------------------------\n\n"
 
-            # Append the chunk to final result and print it immediately if streaming is enabled
+            # Append the chunk to final result
             result += question_chunk
+            # print to stdout if streaming is enabled
             if ARGS and ARGS.get("stream"):
                 print(question_chunk, flush=True)
+            # also write the chunk to file, if output handle is provided
+            if out_handle:
+                try:
+                    out_handle.write(question_chunk)
+                    out_handle.flush()
+                    if do_fsync:
+                        os.fsync(out_handle.fileno())
+                    wrote_chunks = True
+                except Exception as e:
+                    logging.error(f"Failed to write chunk to output file '{out_path}': {e}")
+                    # disable further writing attempts
+                    try:
+                        out_handle.close()
+                    except Exception:
+                        pass
+                    out_handle = None
 
 
 
@@ -247,6 +333,12 @@ def get_questions(url):
             driver.quit()
         except Exception:
             pass
+        # close file handle if opened
+        if out_handle:
+            try:
+                out_handle.close()
+            except Exception:
+                pass
 
 
     # summary about saved images
@@ -261,7 +353,7 @@ def get_questions(url):
 
     # driver has already been quit in finally block; we still attempt to show modal if driver is open
 
-    return result
+    return result, wrote_chunks
 
 
 def main():
@@ -278,12 +370,28 @@ def main():
             ARGS["path"] = input("Provide a link to 'Classtime' test: ")
             
         # get_questions now prints each question as it's fetched; print returned error if any
-        res = get_questions(ARGS["path"]) 
+        res, wrote_chunks = get_questions(ARGS["path"]) 
         if isinstance(res, str) and res.startswith('ERROR'):
             logging.error(res)
-        elif not ARGS.get("stream"):
-            # If streaming is disabled, print aggregated result now
-            if isinstance(res, str) and res:
+        else:
+            # Write aggregated result to file if --out is set and we didn't already write chunks while streaming
+            out_path = ARGS.get("out")
+            if out_path and isinstance(res, str) and res and not wrote_chunks:
+                try:
+                    p = Path(out_path).resolve()
+                    if p.parent and not p.parent.exists():
+                        p.parent.mkdir(parents=True, exist_ok=True)
+                    open_mode = "a" if ARGS.get("out_mode") == "append" else "w"
+                    with open(p, open_mode, encoding="utf-8") as f:
+                        f.write(res)
+                    logging.info(f"Wrote aggregated result to: {p}")
+                except Exception as e:
+                    logging.error(f"Failed to write aggregated result to '{out_path}': {e}")
+                    # fallback to printing if writing fails
+                    if not ARGS.get("stream"):
+                        print(res)
+            # If streaming is disabled and no output path was provided, print aggregated result now
+            elif not ARGS.get("stream") and isinstance(res, str) and res:
                 print(res)
     
     except Exception as e:
