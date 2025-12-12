@@ -144,11 +144,13 @@ def get_questions(url):
 
     while True:
         count+=1
+        # Build the chunk for this question and print it immediately
+        question_chunk = ""
+        if count == 1:
+            question_chunk += "\n\n\n------------------------------------------\n\n"
 
-        if count==1: result += "\n\n\n------------------------------------------\n\n"
-        
         ### Add question title if possible
-        result += get_title(driver, count)
+        question_chunk += get_title(driver, count)
         
         
        
@@ -157,17 +159,18 @@ def get_questions(url):
         
         ## get additional info
         additional_info = get_additional_info(driver)
-        if additional_info[1]: result+=additional_info[0]
+        if additional_info[1]:
+            question_chunk += additional_info[0]
 
         ### try to find table; function returns tuple[str, bool] - (result, found_or_not)
         table = get_table_contents(driver, count)
         if table[1]:
             ### add table contents
-            result += table[0]
+            question_chunk += table[0]
         else:
             ### Add answer options to result if possible
             answer_options = get_options(driver, count)
-            result += answer_options
+            question_chunk += answer_options
                                                 
 
         ### fetch image if user requests
@@ -176,10 +179,14 @@ def get_questions(url):
             if saved:
                 image_count += 1
                 # notify user in the question section about saved photo
-                result += f"  [Image saved: {saved}]\n"
+                question_chunk += f"  [Image saved: {saved}]\n"
 
 
-        result += "\n\n------------------------------------------\n\n"
+        question_chunk += "\n\n------------------------------------------\n\n"
+
+        # Append the chunk to final result and print it immediately
+        result += question_chunk
+        print(question_chunk, flush=True)
 
 
 
@@ -193,8 +200,9 @@ def get_questions(url):
             images_folder = get_images_dir()
         except Exception:
             images_folder = "images"
-
-        result += f"\nImages saved: {image_count} to folder: {images_folder}\n"
+        summary = f"\nImages saved: {image_count} to folder: {images_folder}\n"
+        result += summary
+        print(summary, flush=True)
 
     # restore modal visibility (we hid it at start)
     try:
@@ -218,7 +226,8 @@ def main():
         if ARGS["path"] == "":
             ARGS["path"] = input("Provide a link to 'Classtime' test: ")
             
-        print(get_questions(ARGS["path"]))
+        # get_questions now prints each question as it's fetched; don't re-print full result
+        get_questions(ARGS["path"]) 
     
     except:
         print("UNEXPECTED ERROR OCCURED!")
