@@ -26,6 +26,7 @@ def parse_args() -> dict:
         "out": None,
         "out_mode": "overwrite",
         "fsync": False,
+        "keep_browser": True,
     }
     # iterate with index so we can support flags that take values like --out <file>
     i = 1
@@ -70,6 +71,12 @@ def parse_args() -> dict:
         elif arg == "--fsync":
             result["fsync"] = True
             i += 1
+        elif arg == "--keep-browser" or arg == "--keep-open" or arg == "--no-quit" or arg == "-k":
+            result["keep_browser"] = True
+            i += 1
+        elif arg == "--no-keep-browser" or arg == "--close-browser" or arg == "--quit" or arg == "--close" or arg == "--no-keep":
+            result["keep_browser"] = False
+            i += 1
         elif arg == "--help":
             instr = """
 --help - get instructions
@@ -79,7 +86,8 @@ def parse_args() -> dict:
 --no-stream - disable streaming output, return aggregated result at the end
 --out <file> or --out=<file> or -o <file> - write aggregated results to a file (useful with --no-stream)
 --out-mode <append|overwrite> - whether to append or overwrite the output file (default overwrite)
---fsync - call os.fsync() after every write for durability (slower)
+                --fsync - call os.fsync() after every write for durability (slower)
+                --keep-browser - keep browser open after fetch (don't call driver.quit()). Use -k as alias
 
 Usage examples:
 1. classtime_hack --no-images <url>
@@ -193,13 +201,19 @@ def get_questions(url):
         driver = webdriver.Chrome(options=get_browser_options())
     except WebDriverException as e:
         logging.error(f"Unable to start Chrome driver: {e}")
-        return "ERROR: Could not start browser; check your Chrome/driver installation."
+        return "ERROR: Could not start browser; check your Chrome/driver installation.", False, None
+    keep_browser = ARGS.get("keep_browser") if ARGS else False
+    driver_ref_return = None
     try:
         driver.get(url)
     except WebDriverException as e:
         logging.error(f"Unable to load URL '{url}': {e}")
-        driver.quit()
-        return f"ERROR: Unable to load URL: {url}"
+        if not keep_browser:
+            try:
+                driver.quit()
+            except Exception:
+                pass
+        return f"ERROR: Unable to load URL: {url}", False, (driver if keep_browser else None)
     
 
     ### see if inputfield for name is on the page (broad selector)
@@ -209,12 +223,20 @@ def get_questions(url):
         )
     except TimeoutException as e:
         logging.error(f"Timed out waiting for name input: {e}")
-        driver.quit()
-        return "ERROR: Ensure link is correct (name input not found)."
+        if not keep_browser:
+            try:
+                driver.quit()
+            except Exception:
+                pass
+        return "ERROR: Ensure link is correct (name input not found).", False, (driver if keep_browser else None)
     except WebDriverException as e:
         logging.error(f"WebDriver error while waiting for name input: {e}")
-        driver.quit()
-        return "ERROR: Unable to interact with browser."
+        if not keep_browser:
+            try:
+                driver.quit()
+            except Exception:
+                pass
+        return "ERROR: Unable to interact with browser.", False, (driver if keep_browser else None)
     
     ### get inputfield and pass the name (broad selector targets the parent div)
     name_field = driver.find_element(By.CSS_SELECTOR, 'div[data-testid="student-name-input"] input')
@@ -229,12 +251,20 @@ def get_questions(url):
         )
     except TimeoutException as e:
         logging.error(f"Timed out waiting for join button: {e}")
-        driver.quit()
-        return "ERROR: Ensure link is correct (join button not found)."
+        if not keep_browser:
+            try:
+                driver.quit()
+            except Exception:
+                pass
+        return "ERROR: Ensure link is correct (join button not found).", False, (driver if keep_browser else None)
     except WebDriverException as e:
         logging.error(f"WebDriver error while waiting for join button: {e}")
-        driver.quit()
-        return "ERROR: Unable to interact with browser."
+        if not keep_browser:
+            try:
+                driver.quit()
+            except Exception:
+                pass
+        return "ERROR: Unable to interact with browser.", False, (driver if keep_browser else None)
     
     ### get inputfield and click it
     join_button = driver.find_element(By.CSS_SELECTOR, 'button[data-testid="student-join-button"]')
@@ -329,10 +359,13 @@ def get_questions(url):
             show_time_limited_modal(driver)
         except Exception as e:
             logging.debug(f"Failed to restore modal; continuing cleanup: {e}")
-        try:
-            driver.quit()
-        except Exception:
-            pass
+        if not keep_browser:
+            try:
+                driver.quit()
+            except Exception:
+                pass
+        else:
+            logging.info("Keeping browser open (you can close it manually).")
         # close file handle if opened
         if out_handle:
             try:
@@ -353,7 +386,7 @@ def get_questions(url):
 
     # driver has already been quit in finally block; we still attempt to show modal if driver is open
 
-    return result, wrote_chunks
+    return result, wrote_chunks, (driver if keep_browser else None)
 
 
 def main():
@@ -370,7 +403,7 @@ def main():
             ARGS["path"] = input("Provide a link to 'Classtime' test: ")
             
         # get_questions now prints each question as it's fetched; print returned error if any
-        res, wrote_chunks = get_questions(ARGS["path"]) 
+        res, wrote_chunks, driver = get_questions(ARGS["path"]) 
         if isinstance(res, str) and res.startswith('ERROR'):
             logging.error(res)
         else:
@@ -397,9 +430,16 @@ def main():
     except Exception as e:
         logging.exception("UNEXPECTED ERROR OCCURED!")
 
+    # If we kept the browser open and we have a driver instance, wait for the user to quit
+    if ARGS and ARGS.get("keep_browser") and 'driver' in locals() and driver:
+        print("Now complete the task manually in browser. Have a nice day!")
+        while(input("Press 'q' to quit: ") != 'q'):
+            pass
+        try:
+            driver.quit()
+        except Exception as e:
+            logging.debug(f"Failed to close kept browser: {e}")
+
 
 if __name__ == "__main__":
     main()
-    print("Now complete the task manually in browser. Have a nice day!")
-    while(input("Press 'q' to quit: ") != 'q'):
-        pass

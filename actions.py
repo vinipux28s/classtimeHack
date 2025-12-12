@@ -3,7 +3,13 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.wait import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
-from selenium.common.exceptions import TimeoutException, NoSuchElementException, WebDriverException
+from selenium.common.exceptions import (
+    TimeoutException,
+    NoSuchElementException,
+    WebDriverException,
+    ElementNotInteractableException,
+    ElementClickInterceptedException,
+)
 import logging
 
 # actions.py will use logging set by main script; don't set basicConfig here
@@ -77,16 +83,23 @@ def get_options(driver:webdriver.Chrome, count) -> str:
 
 ### Go to next question if possible
 def go_to_next_question(driver: webdriver.Chrome) -> bool:
-    
     try:
+        # Wait for the next button to be clickable so we avoid ElementNotInteractable
         WebDriverWait(driver, 1).until(
-            EC.presence_of_element_located((By.CSS_SELECTOR, 'button[data-testid="student-next-question-button"]'))
+            EC.element_to_be_clickable((By.CSS_SELECTOR, 'button[data-testid="student-next-question-button"]'))
         )
-
         next_question_button = driver.find_element(By.CSS_SELECTOR, 'button[data-testid="student-next-question-button"]')
-        next_question_button.send_keys(Keys.SPACE)
-
-    except (TimeoutException, NoSuchElementException) as e:
+        try:
+            # Try to trigger next via keyboard space (less intrusive in some UIs)
+            next_question_button.send_keys(Keys.SPACE)
+        except (ElementNotInteractableException, ElementClickInterceptedException, WebDriverException) as e:
+            logging.debug(f"send_keys failed on next button, trying JS click fallback: {e}")
+            try:
+                driver.execute_script('arguments[0].click();', next_question_button)
+            except Exception as e2:
+                logging.debug(f"JS click fallback also failed: {e2}")
+                return False
+    except (TimeoutException, NoSuchElementException, ElementNotInteractableException, ElementClickInterceptedException) as e:
         logging.debug(f"Next question button not found/clickable: {e}")
         return False
     
