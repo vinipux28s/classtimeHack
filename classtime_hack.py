@@ -20,16 +20,21 @@ def parse_args() -> dict:
         "path": "",
         "images": True,
         "verbose": False,
+        "stream": True,
     }
 
     for arg in sys.argv[1:]:
         if arg == "--no-images": result["images"] = False
+        elif arg == "--no-stream": result["stream"] = False
+        elif arg == "--stream": result["stream"] = True
         elif arg == "--verbose": result["verbose"] = True
         elif arg == "--help": 
             instr = """
                 --help - get instructions
                 --no-images - flag to not save images from test
                 --verbose - enable debug logging output
+                --stream - enable streaming output (print each question as it's fetched)
+                --no-stream - disable streaming output, return aggregated result at the end
                 
                 Usage examples:
                 1. classtime_hack --no-images <url>
@@ -221,9 +226,10 @@ def get_questions(url):
 
             question_chunk += "\n\n------------------------------------------\n\n"
 
-            # Append the chunk to final result and print it immediately
+            # Append the chunk to final result and print it immediately if streaming is enabled
             result += question_chunk
-            print(question_chunk, flush=True)
+            if ARGS and ARGS.get("stream"):
+                print(question_chunk, flush=True)
 
 
 
@@ -275,6 +281,10 @@ def main():
         res = get_questions(ARGS["path"]) 
         if isinstance(res, str) and res.startswith('ERROR'):
             logging.error(res)
+        elif not ARGS.get("stream"):
+            # If streaming is disabled, print aggregated result now
+            if isinstance(res, str) and res:
+                print(res)
     
     except Exception as e:
         logging.exception("UNEXPECTED ERROR OCCURED!")
