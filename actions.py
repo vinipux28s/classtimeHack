@@ -21,7 +21,21 @@ def get_title(driver: webdriver.Chrome, count) -> str:
         )
 
         ### get question on the current page
-        result += f'{count}. {driver.find_element(By.CSS_SELECTOR, 'h2[data-testid="student-session-question-title"]').get_attribute("innerHTML")}\n'
+        title = driver.find_element(By.CSS_SELECTOR, 'h2[data-testid="student-session-question-title"]').get_attribute("innerHTML")
+        # try to fetch question-specific points and append
+        try:
+            WebDriverWait(driver, 0.5).until(
+                EC.presence_of_element_located((By.CSS_SELECTOR, 'p[data-testid="points-item"]'))
+            )
+            points_el = driver.find_element(By.CSS_SELECTOR, 'p[data-testid="points-item"]')
+            points_val = points_el.get_attribute("innerText").strip()
+            if points_val:
+                title = f"{title} ({points_val} pts)"
+        except:
+            # pass silently if points aren't present
+            pass
+
+        result += f'{count}. {title}\n'
 
     except:
         print(f"ERROR: Couldn't fetch title of question #{count}")

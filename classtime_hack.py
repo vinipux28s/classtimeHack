@@ -5,8 +5,6 @@ from selenium.webdriver.support import expected_conditions as EC
 import sys
 import time
 
-from time_modal_selector import get_time_modal_selector
-
 from actions import *
 
 time_limited_modal_selector = "div[data-testid='time-limited-start-session-modal']"
