@@ -3,6 +3,11 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.wait import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
+from selenium.common.exceptions import TimeoutException, NoSuchElementException, WebDriverException
+import logging
+
+# Basic logging configuration for actions module; main script can reconfigure if needed
+logging.basicConfig(format='%(levelname)s: %(message)s', level=logging.INFO)
 import os, sys
 from pathlib import Path
 from tabulate import tabulate
@@ -31,14 +36,15 @@ def get_title(driver: webdriver.Chrome, count) -> str:
             points_val = points_el.get_attribute("innerText").strip()
             if points_val:
                 title = f"{title} ({points_val} pts)"
-        except:
+        except (TimeoutException, NoSuchElementException) as e:
             # pass silently if points aren't present
+            logging.debug(f"No per-question points found for question #{count}: {e}")
             pass
 
         result += f'{count}. {title}\n'
 
-    except:
-        print(f"ERROR: Couldn't fetch title of question #{count}")
+    except (TimeoutException, NoSuchElementException) as e:
+        logging.warning(f"Couldn't fetch title of question #{count}: {e}")
 
 
     return result
@@ -62,8 +68,8 @@ def get_options(driver:webdriver.Chrome, count) -> str:
         for i in range(len(answer_options)):
             result += f'     {alphabet[i%27]}) {answer_options[i].get_attribute("innerHTML")}\n'
 
-    except:
-        #print(f"WARNING: No answer options found for question #{count}")
+    except (TimeoutException, NoSuchElementException) as e:
+        logging.debug(f"No answer options found for question #{count}: {e}")
         return "      No answer options\n"
 
     return result
@@ -81,7 +87,8 @@ def go_to_next_question(driver: webdriver.Chrome) -> bool:
         next_question_button = driver.find_element(By.CSS_SELECTOR, 'button[data-testid="student-next-question-button"]')
         next_question_button.send_keys(Keys.SPACE)
 
-    except:
+    except (TimeoutException, NoSuchElementException) as e:
+        logging.debug(f"Next question button not found/clickable: {e}")
         return False
     
     return True
@@ -117,11 +124,15 @@ def fetch_image(driver:webdriver.Chrome, count) -> None:
 
         saved = image.screenshot(str(path))
         if not saved:
-            print(f"Error: Failed to save image of question #{count}")
+            logging.error(f"Failed to save image of question #{count}")
             return None
 
         return str(path)
-    except:
+    except (TimeoutException, NoSuchElementException) as e:
+        logging.debug(f"No image found for question #{count}: {e}")
+        return None
+    except WebDriverException as e:
+        logging.warning(f"WebDriver error while saving image for question #{count}: {e}")
         return None
 
 
@@ -186,7 +197,11 @@ def get_table_contents(driver:webdriver.Chrome, count) -> tuple[str, bool]:
         
 
 
-    except:
+    except (TimeoutException, NoSuchElementException) as e:
+        logging.debug(f"No table contents found for question #{count}: {e}")
+        return (result, False)
+    except WebDriverException as e:
+        logging.warning(f"WebDriver error when reading table for question #{count}: {e}")
         return (result, False)
     
 
@@ -210,7 +225,11 @@ def get_additional_info(driver:webdriver.Chrome) -> tuple[str, bool]:
             result += f'  Additional info {i+1}: {data_fields[i].get_attribute("innerHTML")}\n'
         
 
-    except:
+    except (TimeoutException, NoSuchElementException) as e:
+        logging.debug(f"No additional info found: {e}")
+        return ('', False)
+    except WebDriverException as e:
+        logging.warning(f"WebDriver error when fetching additional info: {e}")
         return ('', False)
 
     return (result, True)

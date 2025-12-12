@@ -2,12 +2,17 @@ from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.wait import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
+from selenium.common.exceptions import TimeoutException, NoSuchElementException, WebDriverException
+import logging
 import sys
 import time
 
 from actions import *
 
 time_limited_modal_selector = "div[data-testid='time-limited-start-session-modal']"
+
+# Configure basic logging
+logging.basicConfig(format='%(levelname)s: %(message)s', level=logging.INFO)
 
 
 def parse_args() -> dict:
@@ -60,10 +65,12 @@ def hide_time_limited_modal(driver, timeout: int = 5):
         WebDriverWait(driver, 10).until(
             EC.presence_of_element_located((By.CSS_SELECTOR, time_limited_modal_selector))
         )
-
-    except Exception as e:
-        print(e)
-        return "ERROR: Ensure link is correct."
+    except TimeoutException as e:
+        logging.debug(f"Timed out waiting for modal presence: {e}")
+        return "ERROR: Ensure link is correct (time-limited modal not found)."
+    except WebDriverException as e:
+        logging.error(f"WebDriver error while waiting for modal: {e}")
+        return "ERROR: Unable to contact the browser/driver."
     
     ### get inputfield and pass the name (broad selector targets the parent div)
     time_limited_modal = driver.find_element(By.CSS_SELECTOR, time_limited_modal_selector)
@@ -79,10 +86,12 @@ def show_time_limited_modal(driver):
         WebDriverWait(driver, 10).until(
             EC.presence_of_element_located((By.CSS_SELECTOR, time_limited_modal_selector))
         )
-
-    except Exception as e:
-        print(e)
-        return "ERROR: Ensure link is correct."
+    except TimeoutException as e:
+        logging.debug(f"Timed out waiting for modal presence: {e}")
+        return "ERROR: Ensure link is correct (time-limited modal not found)."
+    except WebDriverException as e:
+        logging.error(f"WebDriver error while waiting for modal (show): {e}")
+        return "ERROR: Unable to contact the browser/driver."
     
     ### get inputfield and pass the name (broad selector targets the parent div)
     time_limited_modal = driver.find_element(By.CSS_SELECTOR, time_limited_modal_selector)
@@ -96,8 +105,17 @@ def show_time_limited_modal(driver):
 
 def get_questions(url):
     name = input("Enter the name, with which you will be taking test(it won't start the test, but teacher will see, that you joined): ")
-    driver = webdriver.Chrome(options=get_browser_options())
-    driver.get(url)
+    try:
+        driver = webdriver.Chrome(options=get_browser_options())
+    except WebDriverException as e:
+        logging.error(f"Unable to start Chrome driver: {e}")
+        return "ERROR: Could not start browser; check your Chrome/driver installation."
+    try:
+        driver.get(url)
+    except WebDriverException as e:
+        logging.error(f"Unable to load URL '{url}': {e}")
+        driver.quit()
+        return f"ERROR: Unable to load URL: {url}"
     
 
     ### see if inputfield for name is on the page (broad selector)
@@ -105,10 +123,14 @@ def get_questions(url):
         WebDriverWait(driver, 10).until(
             EC.presence_of_element_located((By.CSS_SELECTOR, 'div[data-testid="student-name-input"] input'))
         )
-
-    except Exception as e:
-        print(e)
-        return "ERROR: Ensure link is correct."
+    except TimeoutException as e:
+        logging.error(f"Timed out waiting for name input: {e}")
+        driver.quit()
+        return "ERROR: Ensure link is correct (name input not found)."
+    except WebDriverException as e:
+        logging.error(f"WebDriver error while waiting for name input: {e}")
+        driver.quit()
+        return "ERROR: Unable to interact with browser."
     
     ### get inputfield and pass the name (broad selector targets the parent div)
     name_field = driver.find_element(By.CSS_SELECTOR, 'div[data-testid="student-name-input"] input')
@@ -121,10 +143,14 @@ def get_questions(url):
         WebDriverWait(driver, 10).until(
             EC.presence_of_element_located((By.CSS_SELECTOR, 'button[data-testid="student-join-button"]'))
         )
-
-    except Exception as e:
-        print(e)
-        return "ERROR: Ensure link is correct."
+    except TimeoutException as e:
+        logging.error(f"Timed out waiting for join button: {e}")
+        driver.quit()
+        return "ERROR: Ensure link is correct (join button not found)."
+    except WebDriverException as e:
+        logging.error(f"WebDriver error while waiting for join button: {e}")
+        driver.quit()
+        return "ERROR: Unable to interact with browser."
     
     ### get inputfield and click it
     join_button = driver.find_element(By.CSS_SELECTOR, 'button[data-testid="student-join-button"]')
@@ -138,60 +164,73 @@ def get_questions(url):
 
     try:
         hide_time_limited_modal(driver)
-    except Exception:
-        pass
+    except Exception as e:
+        logging.debug(f"Failed to hide time-limited modal (continuing): {e}")
 
 
-    while True:
-        count+=1
-        # Build the chunk for this question and print it immediately
-        question_chunk = ""
-        if count == 1:
-            question_chunk += "\n\n\n------------------------------------------\n\n"
+    try:
+        while True:
+            count += 1
+            # Build the chunk for this question and print it immediately
+            question_chunk = ""
+            if count == 1:
+                question_chunk += "\n\n\n------------------------------------------\n\n"
 
-        ### Add question title if possible
-        question_chunk += get_title(driver, count)
+            ### Add question title if possible
+            question_chunk += get_title(driver, count)
         
         
        
-        if count == 5: 
-            test=True
+            if count == 5: 
+                test=True
         
-        ## get additional info
-        additional_info = get_additional_info(driver)
-        if additional_info[1]:
-            question_chunk += additional_info[0]
+            ## get additional info
+            additional_info = get_additional_info(driver)
+            if additional_info[1]:
+                question_chunk += additional_info[0]
 
-        ### try to find table; function returns tuple[str, bool] - (result, found_or_not)
-        table = get_table_contents(driver, count)
-        if table[1]:
-            ### add table contents
-            question_chunk += table[0]
-        else:
-            ### Add answer options to result if possible
-            answer_options = get_options(driver, count)
-            question_chunk += answer_options
+            ### try to find table; function returns tuple[str, bool] - (result, found_or_not)
+            table = get_table_contents(driver, count)
+            if table[1]:
+                ### add table contents
+                question_chunk += table[0]
+            else:
+                ### Add answer options to result if possible
+                answer_options = get_options(driver, count)
+                question_chunk += answer_options
                                                 
 
-        ### fetch image if user requests
-        if ARGS["images"]:
-            saved = fetch_image(driver, count)
-            if saved:
-                image_count += 1
-                # notify user in the question section about saved photo
-                question_chunk += f"  [Image saved: {saved}]\n"
+            ### fetch image if user requests
+            if ARGS["images"]:
+                saved = fetch_image(driver, count)
+                if saved:
+                    image_count += 1
+                    # notify user in the question section about saved photo
+                    question_chunk += f"  [Image saved: {saved}]\n"
 
 
-        question_chunk += "\n\n------------------------------------------\n\n"
+            question_chunk += "\n\n------------------------------------------\n\n"
 
-        # Append the chunk to final result and print it immediately
-        result += question_chunk
-        print(question_chunk, flush=True)
+            # Append the chunk to final result and print it immediately
+            result += question_chunk
+            print(question_chunk, flush=True)
 
 
 
-        ### Go to next question if possible
-        if not go_to_next_question(driver): break
+            ### Go to next question if possible
+            if not go_to_next_question(driver):
+                break
+    except Exception as e:
+        logging.error(f"Unexpected error while fetching questions (terminating early): {e}")
+    finally:
+        try:
+            show_time_limited_modal(driver)
+        except Exception as e:
+            logging.debug(f"Failed to restore modal; continuing cleanup: {e}")
+        try:
+            driver.quit()
+        except Exception:
+            pass
 
 
     # summary about saved images
@@ -204,11 +243,7 @@ def get_questions(url):
         result += summary
         print(summary, flush=True)
 
-    # restore modal visibility (we hid it at start)
-    try:
-        show_time_limited_modal(driver)
-    except Exception:
-        pass
+    # driver has already been quit in finally block; we still attempt to show modal if driver is open
 
     return result
 
@@ -226,11 +261,13 @@ def main():
         if ARGS["path"] == "":
             ARGS["path"] = input("Provide a link to 'Classtime' test: ")
             
-        # get_questions now prints each question as it's fetched; don't re-print full result
-        get_questions(ARGS["path"]) 
+        # get_questions now prints each question as it's fetched; print returned error if any
+        res = get_questions(ARGS["path"]) 
+        if isinstance(res, str) and res.startswith('ERROR'):
+            logging.error(res)
     
-    except:
-        print("UNEXPECTED ERROR OCCURED!")
+    except Exception as e:
+        logging.exception("UNEXPECTED ERROR OCCURED!")
 
 
 if __name__ == "__main__":
